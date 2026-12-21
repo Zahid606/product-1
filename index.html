@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en" dir="ltr">
 <head>
+<link rel="icon" href="data:,">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TableCall - Restaurant Ordering Demo</title>
@@ -307,11 +308,16 @@ const SKIP=[201,202,203,204,205,206,207,208,209,210,211,212,213,214,215];
 DEF.items=DEF.items.filter(x=>!SKIP.includes(x.id));
 DEF.items.push({id:216,img:'images/44b74429f678a8c52d3e1ebad51d405e.jpg',cat:'moroccan',en:'Moroccan Couscous With Beef',ar:'Moroccan Couscous With Beef',price:'',emoji:'🍽️',desc:'Coarse couscous with veal and mixed vegetables served with special caramelized onions',kcal:986,addons:[],avail:true,hidden:false});
 function migrate(d){if(d.mig9)return;d.items=d.items.filter(x=>!SKIP.includes(x.id));DEF.items.filter(x=>x.id>=201).forEach(x=>{const y=d.items.find(z=>z.id==x.id);if(!y){d.items.push(JSON.parse(JSON.stringify(x)))}else if(!y.en||y.price===0||y.price===''){y.en=x.en;y.ar=x.ar;y.price=x.price;y.cat=x.cat;if(x.img)y.img=x.img}});d.mig9=true}
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.items))return d}catch(e){}return JSON.parse(JSON.stringify(DEF))}
-/* ---------- Shared menu: the server is the source of truth ---------- */
-let SRV={version:0}, BASE=null, DIRTY=false, PUSHING=false, TOKEN='', REDRAW_PENDING=false, pushTimer=null;
+function load(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!d||!Array.isArray(d.items))d=clone(DEF);d.calls=[];d.orders=[];return d}
+/* ---------- Shared data: the server is the source of truth ---------- */
+// Menu/settings sync through /api/state (versioned). Orders and calls sync through /api/ops (one row per record).
+let SRV={version:0}, BASE=null, DIRTY=false, PUSHING=false, TOKEN='', REDRAW_PENDING=false, pushTimer=null, opsTimer=null;
+let OPS_SENT=new Map(), OPS_PUSHING=false, OPS_PULLING=false;
 const clone=o=>JSON.parse(JSON.stringify(o));
-const clearToken=()=>{TOKEN=''};
+const menuOf=d=>{const {calls,orders,...menu}=d;return menu};
+function clearToken(){TOKEN='';try{sessionStorage.removeItem('tc_session')}catch(e){}}
+function saveSession(role,token){TOKEN=token;try{sessionStorage.setItem('tc_session',JSON.stringify({role,token,exp:Date.now()+11*3600e3}))}catch(e){}}
+function restoreSession(){try{const s=JSON.parse(sessionStorage.getItem('tc_session')||'null');if(s&&s.exp>Date.now()&&s.token){TOKEN=s.token;if(s.role==='owner')ownerIn=true;else adminIn=true;return true}}catch(e){}return false}
 function canonJS(v){if(Array.isArray(v))return'['+v.map(canonJS).join(',')+']';if(v&&typeof v==='object')return'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonJS(v[k])).join(',')+'}';return JSON.stringify(v===undefined?null:v)}
 const isObjArr=a=>Array.isArray(a)&&a.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&'id' in x);
 const unionById=(a,b)=>{const m=new Map();(a||[]).forEach(x=>m.set(String(x.id),x));(b||[]).forEach(x=>{if(!m.has(String(x.id)))m.set(String(x.id),x)});return[...m.values()]};
@@ -324,8 +330,8 @@ function mergeArr(base,local,server){
   for(const l of local){const id=String(l.id);if(!seen.has(id)&&!bm.has(id))out.push(l)}
   return out;
 }
-// Three-way merge: a key changed only on this device keeps the local value, a key changed only on the server keeps the server value,
-// and lists of records (items, calls, orders...) are merged record by record.
+// Three-way merge of the menu: a value changed only on this device keeps the local value, one changed only on the server keeps the server value,
+// and lists of records (items, categories, groups) are merged record by record.
 function mergeState(base,local,server){
   const out={};
   for(const k of new Set([...Object.keys(local),...Object.keys(server)])){
@@ -339,29 +345,43 @@ function mergeState(base,local,server){
 }
 const authHeaders=(h={})=>{if(TOKEN)h.Authorization='Bearer '+TOKEN;return h};
 const busyUI=()=>{const s=$('#sheet');if(s&&!s.classList.contains('hide'))return true;const a=document.activeElement;return!!a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT')};
-function cacheLocal(){try{localStorage.setItem(KEY,JSON.stringify(db));localStorage.setItem('tc_dirty',DIRTY?'1':'0')}catch(e){}}
-function save(render=true){DIRTY=true;cacheLocal();schedulePush();if(render)draw()}
+function cacheLocal(){try{localStorage.setItem(KEY,JSON.stringify(menuOf(db)));localStorage.setItem('tc_dirty',DIRTY?'1':'0')}catch(e){}}
+function save(render=true){DIRTY=true;cacheLocal();schedulePush();schedulePushOps();if(render)draw()}
 function schedulePush(){clearTimeout(pushTimer);pushTimer=setTimeout(pushState,150)}
+function schedulePushOps(){clearTimeout(opsTimer);opsTimer=setTimeout(pushOps,150)}
+function askReauth(){
+  clearToken();
+  const role=adminIn&&!ownerIn?'admin':'owner';
+  const sh=$('#sheet');sh.classList.remove('hide');
+  sh.innerHTML=`<div class='card'><h2>${T('Session expired','انتهت الجلسة')}</h2><p style='color:var(--mut)'>${T('Sign in again to save your changes. Nothing you changed is lost; it stays on this device until it is saved.','سجل الدخول مرة أخرى لحفظ تغييراتك. لم يضع أي شيء، والتغييرات محفوظة على هذا الجهاز حتى تُحفظ.')}</p><label>${T('Password','كلمة المرور')}<input id='rp' type='password' autocomplete='current-password'></label><br><br><button class='btn' data-act='reauth' data-role='${role}'>${T('Sign in','تسجيل الدخول')}</button> <button class='ghost' data-act='closeSheet'>${T('Later','لاحقاً')}</button></div>`;
+  REDRAW_PENDING=true;
+}
+async function loginRequest(role,password){
+  let r;try{r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role,password}),cache:'no-store'})}catch(e){toast(T('Cannot reach the server. Try again.','تعذر الوصول إلى الخادم. حاول مرة أخرى'),'var(--red)');return false}
+  if(!r.ok){toast(T('Wrong username or password','اسم المستخدم أو كلمة المرور غير صحيحة'),'var(--red)');return false}
+  const j=await r.json();saveSession(role,j.token);return true;
+}
+// Menu sync (versioned document). Only changed menu data is sent.
 async function pushState(){
-  if(PUSHING||!DIRTY)return;
+  if(PUSHING)return;
   PUSHING=true;
   try{
     for(let attempt=0;attempt<5;attempt++){
-      const sentObj=clone(db),sent=canonJS(sentObj);
+      const menu=menuOf(db);
+      if(BASE&&canonJS(menu)===canonJS(BASE)){DIRTY=false;cacheLocal();return}
+      const sentObj=clone(menu),sent=canonJS(sentObj);
       const r=await fetch('/api/state',{method:'PUT',headers:authHeaders({'Content-Type':'application/json'}),body:JSON.stringify({base:SRV.version,data:sentObj}),cache:'no-store'});
       if(r.status===200){
         const j=await r.json();SRV.version=j.version;BASE=sentObj;
-        if(canonJS(db)===sent){DIRTY=false;cacheLocal();return}
+        if(canonJS(menuOf(db))===sent){DIRTY=false;cacheLocal();return}
         continue;
       }
       if(r.status===409){
-        const j=await r.json();db=mergeState(BASE,db,j.data);SRV.version=j.version;BASE=clone(j.data);cacheLocal();REDRAW_PENDING=true;continue;
+        const j=await r.json();const serverMenu=menuOf(j.data);
+        db={...mergeState(BASE,menu,serverMenu),calls:db.calls,orders:db.orders};
+        SRV.version=j.version;BASE=clone(serverMenu);cacheLocal();REDRAW_PENDING=true;continue;
       }
-      if(r.status===401){
-        clearToken();ownerIn=false;adminIn=false;REDRAW_PENDING=true;
-        toast(T('Please sign in again to save menu changes','سجل الدخول مرة أخرى لحفظ تغييرات القائمة'),'var(--red)');
-        return;
-      }
+      if(r.status===401){askReauth();return}
       throw new Error('save failed '+r.status);
     }
   }catch(e){setTimeout(pushState,5000)}
@@ -374,15 +394,63 @@ async function pullState(){
     if(r.status===304||!r.ok)return;
     const j=await r.json();
     if(j.version===SRV.version&&!DIRTY)return;
-    db=DIRTY?mergeState(BASE,db,j.data):j.data;
-    SRV.version=j.version;BASE=clone(j.data);cacheLocal();
+    const serverMenu=menuOf(j.data);
+    const merged=DIRTY?mergeState(BASE,menuOf(db),serverMenu):serverMenu;
+    db={...merged,calls:db.calls,orders:db.orders};
+    SRV.version=j.version;BASE=clone(serverMenu);cacheLocal();
     if(DIRTY)schedulePush();
     if(busyUI())REDRAW_PENDING=true;else draw();
   }catch(e){/* offline: keep showing the last copy */}
 }
+// Orders and calls. Customers see only their own table; owners and staff see every table.
+function unsentOps(){let n=0;for(const[kind,list]of[['call',db.calls],['order',db.orders]])for(const r of list)if(OPS_SENT.get(kind+':'+String(r.id))!==canonJS(r))n++;return n}
+async function pushOps(){
+  if(OPS_PUSHING)return;
+  const changes=[];
+  for(const kind of['call','order']){const list=kind==='call'?db.calls:db.orders;for(const r of list){const c=canonJS(r);if(OPS_SENT.get(kind+':'+String(r.id))!==c)changes.push({kind,id:String(r.id),data:JSON.parse(c),c})}}
+  if(!changes.length)return;
+  OPS_PUSHING=true;
+  try{
+    for(let i=0;i<changes.length;i+=200){
+      const part=changes.slice(i,i+200);
+      const r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({changes:part.map(({kind,id,data})=>({kind,id,data}))}),cache:'no-store'});
+      if(!r.ok)throw new Error('ops '+r.status);
+      part.forEach(x=>OPS_SENT.set(x.kind+':'+x.id,x.c));
+    }
+  }catch(e){setTimeout(pushOps,4000)}
+  finally{OPS_PUSHING=false;if(unsentOps()&&!OPS_PUSHING)schedulePushOps()}
+}
+async function pullOps(){
+  if(OPS_PULLING||OPS_PUSHING)return;
+  OPS_PULLING=true;
+  try{
+    const q=new URLSearchParams({after:String(OPS_SEQ>0?Math.max(0,OPS_SEQ-100):0)});
+    if(!(ownerIn||adminIn)){const t=sessionStorage.getItem('tc_table');if(t)q.set('table',t)}
+    const r=await fetch('/api/ops?'+q,{cache:'no-store'});
+    if(!r.ok)return;
+    const j=await r.json();
+    let changed=false;
+    for(const row of j.rows){
+      const list=row.kind==='call'?db.calls:db.orders;
+      const id=String(row.id),key=row.kind+':'+id;
+      const i=list.findIndex(x=>String(x.id)===id);
+      const pending=OPS_SENT.has(key)&&i>=0&&canonJS(list[i])!==OPS_SENT.get(key);
+      if(pending)continue;
+      const c=canonJS(row.data);
+      if(i>=0){if(canonJS(list[i])!==c){list[i]=row.data;changed=true}}
+      else{list.push(row.data);changed=true}
+      OPS_SENT.set(key,c);
+    }
+    OPS_SEQ=Math.max(OPS_SEQ,j.seq||0);
+    if(changed){if(busyUI())REDRAW_PENDING=true;else draw()}
+  }catch(e){}
+  finally{OPS_PULLING=false}
+}
+let OPS_SEQ=0;
 async function uploadImage(blob){
   const small=await shrinkBlob(blob);
   const r=await fetch('/api/images',{method:'POST',headers:authHeaders({'Content-Type':small.type}),body:small});
+  if(r.status===401){askReauth();throw new Error('signin')}
   if(!r.ok)throw new Error('upload '+r.status);
   return(await r.json()).url;
 }
@@ -411,18 +479,18 @@ async function migrateLegacy(){
       else if(i.img.startsWith('data:')){const b=await(await fetch(i.img)).blob();i.img=await uploadImage(b)}
     }catch(e){failed++}
   }
-  db={...legacy,calls:unionById(db.calls,legacy.calls),orders:unionById(db.orders,legacy.orders),migrated:true};
+  db={...menuOf(legacy),migrated:true,calls:unionById(db.calls,legacy.calls),orders:unionById(db.orders,legacy.orders)};
   save(true);
   if(failed)toast(T(failed+' photo(s) could not be moved. Upload them again from the item editor.',failed+' صورة لم تنتقل. ارفعها من محرر الصنف'),'var(--red)');
 }
 function startSync(){
   DIRTY=localStorage.getItem('tc_dirty')==='1'&&!!localStorage.getItem(KEY);
   if(DIRTY)schedulePush();
-  pullState();
-  setInterval(()=>{if(!document.hidden)pullState()},4000);
+  pullState();pullOps();
+  setInterval(()=>{if(!document.hidden){pullState();pullOps()}},4000);
   setInterval(()=>{if(REDRAW_PENDING&&!busyUI()){REDRAW_PENDING=false;draw()}},700);
-  addEventListener('focus',pullState);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullState()});
+  addEventListener('focus',()=>{pullState();pullOps()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){pullState();pullOps()}});
 }
 function toast(m,c){const t=$('#toast');t.textContent=m;t.style.background=c||'var(--navy)';t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3000)}
 
@@ -767,10 +835,7 @@ const act={
   goLogin(){go('login')},
   backMenu(){go('menu')},
   pwToggle(){const p=$('#lp');p.type=p.type==='password'?'text':'password';$('#pwT').textContent=p.type==='password'?T('Show','إظهار'):T('Hide','إخفاء')},
-  signin(){const u=$('#lu').value.trim(),p=$('#lp').value;
-    if(u==='owner'&&p==='owner123'){ownerIn=true;return go('owner')}
-    if(u==='admin'&&p==='admin123'){adminIn=true;return go('admin')}
-    toast(T('Wrong username or password','اسم المستخدم أو كلمة المرور غير صحيحة'),'var(--red)')},
+  signin(){const u=$('#lu').value.trim();return act.login({role:u==='admin'?'admin':'owner'})},
   mode(d){mode=d.m;localStorage.setItem('tc_mode',mode);drawMenu()},
   catmenu(){$('#sheet').classList.remove('hide');$('#sheet').innerHTML=`<div class='card'><h2>${T('Categories','الفئات')}</h2>${[{id:'all',en:'All',ar:'الكل'},...db.categories].map(c=>`<button class='btn' data-act='catpick' data-id='${c.id}' style='width:100%;margin-bottom:8px;text-align:start;background:${cat===c.id?'var(--yel)':'var(--card)'};color:${cat===c.id?'#000':'var(--txt)'};border:1px solid #8886'>${c.id==='all'?UI[lang].all:catName(c)}</button>`).join('')}<button class='ghost' data-act='closeSheet' style='width:100%'>${UI[lang].close}</button></div>`},
   catpick(d){cat=d.id;$('#sheet').classList.add('hide');drawMenu()},
@@ -787,27 +852,28 @@ const act={
   closeSheet(){$('#sheet').classList.add('hide')},
   pickTable(d){sessionStorage.setItem('tc_table',d.t);$('#sheet').classList.add('hide');draw()},
   callType(d){const t=+$('#table').value;if(openCall(t))return toast(UI[lang].active,'var(--red)');db.calls.push({id:uid(),table:t,type:d.type,created:Date.now()});$('#sheet').classList.add('hide');save();toast(UI[lang].reqSent)},
-  async login(d){const u=$('#lu').value.trim(),p=$('#lp').value;const bad=()=>toast(T('Invalid login','بيانات الدخول غير صحيحة'),'var(--red)');
-    if(u!==d.role)return bad();
-    let r;try{r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:d.role,password:p}),cache:'no-store'})}catch(e){return toast(T('Cannot reach the server. Try again.','تعذر الوصول إلى الخادم. حاول مرة أخرى'),'var(--red)')}
-    if(!r.ok)return bad();
-    const j=await r.json();TOKEN=j.token;
+  async login(d){const u=$('#lu').value.trim(),p=$('#lp').value;
+    if(u!==d.role){toast(T('Wrong username or password','اسم المستخدم أو كلمة المرور غير صحيحة'),'var(--red)');return}
+    if(!await loginRequest(d.role,p))return;
     if(d.role==='owner')ownerIn=true;else adminIn=true;
-    draw();
-    await pullState();
+    await pullState();await pullOps();
     if(d.role==='owner')await migrateLegacy();
+    go(d.role);
   },
-  ologout(){ownerIn=false;if(!adminIn)clearToken();draw()},alogout(){adminIn=false;if(!ownerIn)clearToken();draw()},
+  reauth(d){const p=$('#rp')?.value||'';loginRequest(d.role,p).then(ok=>{if(!ok)return;$('#sheet').classList.add('hide');pushState();pullOps()})},
+  slogout(){ownerIn=false;adminIn=false;clearToken();go('menu')},
+  acc(d){const c=db.calls.find(x=>String(x.id)===String(d.id));if(!c||c.accepted)return;c.accepted=Date.now();c.acceptedBy='staff';save()},
+  done(d){const c=db.calls.find(x=>String(x.id)===String(d.id));if(!c||c.completed)return;c.completed=Date.now();save()},
+  ologout(){ownerIn=false;if(!adminIn)clearToken();go('menu')},alogout(){adminIn=false;if(!ownerIn)clearToken();go('menu')},
   served(d){const o=db.orders.find(x=>x.id===d.id);if(o){o.status='Served';save()}},
   limits(){Object.keys(db.limits).forEach(k=>db.limits[k]=+$('#lim_'+k).value);save();toast(T('Limits saved','تم حفظ الحدود'))},
-  empAdd(){const n=$('#en_name').value.trim(),u=$('#en_user').value.trim(),p=$('#en_pass').value;if(!n||!u||!p)return toast(T('Fill name, username and password','أدخل الاسم واسم المستخدم وكلمة المرور'));db.employees.push({id:'E'+uid(),name:n,user:u,pass:p,role:$('#en_role').value,active:true});save();toast(T('Employee added','تمت إضافة الموظف'))},
+  empAdd(){db.employees=db.employees||[];const n=$('#en_name').value.trim(),u=$('#en_user').value.trim(),p=$('#en_pass').value;if(!n||!u||!p)return toast(T('Fill name, username and password','أدخل الاسم واسم المستخدم وكلمة المرور'));db.employees.push({id:'E'+uid(),name:n,user:u,pass:p,role:$('#en_role').value,active:true});save();toast(T('Employee added','تمت إضافة الموظف'))},
   itemAdd(){const en=$('#i_en').value.trim(),price=+$('#i_price').value;if(!en||!price)return toast(T('Name and price are required','الاسم والسعر مطلوبان'));db.items.push({id:Date.now(),cat:$('#i_cat').value,en,ar:$('#i_ar').value.trim()||en,price,emoji:$('#i_emoji').value||'🍽️',desc:$('#i_desc').value.trim(),addons:[],avail:true});save();toast(T('Item added','تمت إضافة الصنف'))},
   itemSave(d){const i=db.items.find(x=>x.id==d.id);i.price=+$('#ip_'+i.id).value;save();toast(T('Price saved','تم حفظ السعر'))},
   itemAvail(d){const i=db.items.find(x=>x.id==d.id);i.avail=!i.avail;save()},
   itemDel(d){db.items=db.items.filter(x=>x.id!=d.id);save()},
   catAdd(){const en=$('#c_en').value.trim();if(!en)return toast(T('Category name required','اسم الفئة مطلوب'));db.categories.push({id:uid(),en,ar:$('#c_ar').value.trim()||en});save()},
   csv(){const rows=[['table','request','called','accepted','completed','accepted_by','response_s','service_s']];db.calls.forEach(c=>rows.push([c.table,c.type,new Date(c.created).toISOString(),c.accepted?new Date(c.accepted).toISOString():'',c.completed?new Date(c.completed).toISOString():'',c.acceptedBy||'',c.accepted?Math.round((c.accepted-c.created)/1000):'',c.completed&&c.accepted?Math.round((c.completed-c.accepted)/1000):'']));const txt=rows.map(r=>r.join(',')).join('\n');$('#csv').value=txt;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+txt],{type:'text/csv;charset=utf-8'}));a.download='tablecall-calls.csv';document.body.appendChild(a);a.click();a.remove()}catch(e){}toast(T('CSV ready. Copy it from the box below.','\u0645\u0644\u0641 CSV \u062c\u0627\u0647\u0632'))},
-  reset(){db=JSON.parse(JSON.stringify(DEF));cart=[];save();toast(T('Demo data reset','تمت إعادة التعيين'))},
   rSave(){db.restaurant.plan=$('#a_plan').value;db.restaurant.expires=$('#a_exp').value;db.restaurant.active=$('#a_act').checked;save();toast(T('Subscription saved','تم حفظ الاشتراك'))},
   rDemo(){db.restaurant.expires='2020-01-01';save()}
 };
@@ -820,6 +886,7 @@ document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='upFiles'){await addFiles([...t.files]);t.value=''}
   if(t.id==='imgPick'&&t.files[0]){const f=t.files[0];if(!f.type.startsWith('image/')){toast(T('Choose an image file','اختر ملف صورة'),'var(--red)');return}pendingFile=f;pendingURL=URL.createObjectURL(f);$('#imgPrev').innerHTML=imgPreviewHTML(pendingURL);toast(T('Preview ready. Press Save to keep it.','المعاينة جاهزة. اضغط حفظ للاحتفاظ بها'))}
   if(t.id==='mgrCat'){mgrCat=t.value;$('#mgrList').innerHTML=mgrListHTML()}
+  if(t.dataset&&t.dataset.act==='pref'){setPref(t.dataset.k,t.checked)}
 });
 $('#q').addEventListener('input',drawMenu);
 document.addEventListener('input',e=>{if(e.target.id==='mgrQ'){mgrQ=e.target.value;$('#mgrList').innerHTML=mgrListHTML()}});
@@ -830,6 +897,7 @@ const MOON=`<svg viewBox='0 0 24 24'><path d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 
 const themeBtn=()=>`<button class='iconbtn' data-act='theme' aria-label='${T('Theme','المظهر')}'>${document.documentElement.dataset.theme==='dark'?MOON:SUN}</button>`;
 (function applyTheme(){const s=localStorage.getItem('tc_theme');const t=s||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t})();
 db=load();
+restoreSession();
 draw();
 startSync();
 const _tp=new URLSearchParams(location.search).get('table');if(_tp&&db.tables.includes(+_tp))sessionStorage.setItem('tc_table',_tp);
