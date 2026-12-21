@@ -43,9 +43,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;borde
 .iconbtn{width:42px;height:42px;border-radius:50%;border:1px solid #0002;background:#fff;color:#000;display:grid;place-items:center;padding:0;flex:none}
 .iconbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .iconbtn.on svg{fill:currentColor}
-.catrow{display:flex;align-items:center;gap:10px;border-bottom:1px solid #e5e5e5;margin:0 -16px 6px;padding:0 16px}
-.cats{display:flex;gap:22px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;flex:1}
+.catrow{display:flex;align-items:center;gap:10px;border-bottom:1px solid #e5e5e5;margin:0 -16px 6px;padding:0 16px;min-width:0}
+.cats{display:flex;gap:22px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;flex:1 1 0;min-width:0;scroll-behavior:smooth;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;user-select:none;cursor:grab}
+.cats.drag{cursor:grabbing;scroll-behavior:auto}
 .cats::-webkit-scrollbar{display:none}
+@media (hover:hover) and (pointer:fine){.cats{scrollbar-width:thin;scrollbar-color:#8885 transparent}.cats::-webkit-scrollbar{display:block;height:4px}.cats::-webkit-scrollbar-thumb{background:#8885;border-radius:4px}}
 .catb{flex:none;background:none;border:0;padding:14px 0 12px;font-weight:600;color:#777;border-bottom:3px solid transparent;font-size:15px}
 .catb.on{color:#000;border-bottom-color:#000}
 .dswrow{display:flex;justify-content:flex-end;margin:10px 0 14px}
@@ -806,7 +808,7 @@ function drawAdmin(){
 
 const act={
   lang(){lang=lang==='en'?'ar':'en';localStorage.setItem('tc_lang',lang);draw()},
-  cat(d){cat=d.id;drawMenu()},
+  cat(d){cat=d.id;drawMenu();const on=$('#cats .catb.on');if(on)on.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'})},
   mAdd(){pendingFile=null;pendingURL=null;$('#sheet').classList.remove('hide');$('#sheet').innerHTML=itemFormHTML({},true)},
   mEdit(d){const i=db.items.find(x=>x.id==d.id);if(!i)return;pendingFile=null;pendingURL=null;$('#sheet').classList.remove('hide');$('#sheet').innerHTML=itemFormHTML(i,false)},
   async fSave(d){const isNew=d.id==='new';const en=$('#f_en').value.trim();if(!en)return toast(T('English name is required','الاسم الإنجليزي مطلوب'),'var(--red)');const cat=$('#f_cat').value;if(!cat)return toast(T('Choose a category first','اختر الفئة أولاً'),'var(--red)');const pv=$('#f_price').value;const data={en,ar:$('#f_ar').value.trim()||en,cat,price:pv===''?'':+pv,desc:$('#f_desc').value.trim(),descAr:$('#f_descAr').value.trim(),kcal:$('#f_kcal').value===''?undefined:+$('#f_kcal').value,avail:$('#f_avail').value==='1',hidden:$('#f_vis').value==='0',groups:G().filter(g=>$('#f_g_'+g.id)?.checked).map(g=>g.id)};const i0=isNew?null:db.items.find(x=>x.id==d.id);if(!isNew&&!i0)return;let img=isNew?'':(i0.img||'');if(pendingFile){const s=await storeImage(pendingFile);if(!s)return;if(!isNew)dropImage(i0.img);img=s}if(isNew){db.items.push({id:Date.now(),emoji:'🍽️',addons:[],...data,img})}else{Object.assign(i0,data,{img})}pendingFile=null;pendingURL=null;$('#sheet').classList.add('hide');save();toast(T('Saved','تم الحفظ'))},
@@ -878,6 +880,34 @@ const act={
   rDemo(){db.restaurant.expires='2020-01-01';save()}
 };
 
+// Category row: mouse wheel and mouse drag scroll it sideways; a drag never counts as a tap.
+(function(){
+  const row=$('#cats');
+  const dir=()=>getComputedStyle(row).direction==='rtl'?-1:1;
+  row.addEventListener('wheel',e=>{
+    if(Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+    const max=row.scrollWidth-row.clientWidth;if(max<=0)return;
+    const step=dir()*e.deltaY,pos=row.scrollLeft;
+    const low=dir()===1?0:-max,high=dir()===1?max:0;
+    const canMove=step>0?pos<high-0.5:pos>low+0.5;
+    if(!canMove)return;
+    e.preventDefault();
+    row.scrollBy({left:step,behavior:'smooth'});
+  },{passive:false});
+  let down=false,moved=false,sx=0,sl=0,eat=false;
+  row.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button!==0)return;down=true;moved=false;sx=e.clientX;sl=row.scrollLeft;row.style.scrollBehavior='auto'});
+  addEventListener('pointermove',e=>{
+    if(!down)return;
+    const dx=e.clientX-sx;
+    if(!moved&&Math.abs(dx)>5){moved=true;row.classList.add('drag')}
+    if(moved)row.scrollLeft=sl-dir()*dx;
+  });
+  addEventListener('pointerup',()=>{
+    if(!down)return;down=false;row.classList.remove('drag');row.style.scrollBehavior='';
+    if(moved){eat=true;setTimeout(()=>eat=false,0)}
+  });
+  row.addEventListener('click',e=>{if(eat){e.stopPropagation();e.preventDefault();eat=false}},true);
+})();
 document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(a&&a.tagName!=='INPUT'){const f=act[a.dataset.act];if(f)f(a.dataset,a)}});
 
 $('#table').addEventListener('change',e=>{sessionStorage.setItem('tc_table',e.target.value);draw()});
