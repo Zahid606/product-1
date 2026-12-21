@@ -248,13 +248,13 @@ const DEF={restaurant:{name:'Al Noor Kitchen',nameAr:'مطعم النور',plan:
  tables:[5,8,12,24],
  categories:[['best','Bestsellers','الأكثر مبيعاً'],['soup','Soup','شوربات'],['salad','Salads','سلطات'],['coldapp','Cold Appetizers','مقبلات باردة'],['fattah','Fattah','فتة'],['hotapp','Hot Appetizers','مقبلات ساخنة'],['manak','Manageesh','مناقيش'],['pizza','Pizza','بيتزا'],['pasta','Pasta','باستا'],['moroccan','Moroccan','مغربي'],['verdan','Verdan Special Plates','أطباق فردان الخاصة'],['grill','Grilled','مشويات'],['des','Desserts','حلويات'],['coldbev','Cold Beverages','مشروبات باردة'],['coffee','Coffee','قهوة'],['hotcoffee','Hot Coffee','قهوة ساخنة'],['corn','Corn Soup','شوربة ذرة']].map(([id,en,ar])=>({id,en,ar})),
  items:[
-  {id:101,img:'/_blob/afa0ccb9ee68accb41e80e12f1cea59b',cat:'soup',en:'Soup 1 (name to confirm)',ar:'شوربة 1 (الاسم قيد التأكيد)',price:0,emoji:'🍲',desc:'Yellow soup with lemon and crispy bread',addons:[],avail:true},
-  {id:102,img:'/_blob/af315e85298fa62563de20b64aaa4bd0',cat:'soup',en:'Soup 2 (name to confirm)',ar:'شوربة 2 (الاسم قيد التأكيد)',price:0,emoji:'🍲',desc:'Red soup with vermicelli and lemon',addons:[],avail:true},
-  {id:103,img:'/_blob/5e6f62b6d726d5a75d8fb33266d1a74a',cat:'salad',en:'Quinoa Salad',ar:'سلطة الكينوا',price:40,emoji:'🥗',desc:'Special quinoa salad with arugula and beetroot',kcal:376,addons:[],avail:true},
-  {id:104,img:'/_blob/6d774577612bbcee73568e0adbf380d3',cat:'salad',en:'Goat Cheese Salad',ar:'سلطة جبن الماعز',price:34,emoji:'🥗',desc:'Mixed lettuce, goat cheese, figs, mango',kcal:208,addons:[],avail:true},
-  {id:105,img:'/_blob/e258445fbd7b59b2a56bea0ef33be0ba',cat:'salad',en:'Quinoa Tabbouleh Salad',ar:'تبولة الكينوا',price:35,emoji:'🥗',desc:'Quinoa tabbouleh',kcal:448,addons:[],avail:true},
-  {id:106,img:'/_blob/e2c633a0edd9f447d998af1fa3facd56',cat:'salad',en:'Crispy Caesar Salad',ar:'سيزر مقرمش',price:47,emoji:'🥗',desc:'Crispy caesar',kcal:516,addons:[],avail:true},
-  {id:107,img:'/_blob/3f8ef7700bd183bffd64429017aa7944',cat:'salad',en:'Caesar Salad',ar:'سلطة سيزر',price:40,emoji:'🥗',desc:'American lettuce, chicken',kcal:281,addons:[],avail:true},
+  {id:101,img:'images/afa0ccb9ee68accb41e80e12f1cea59b.jpg',cat:'soup',en:'Soup 1 (name to confirm)',ar:'شوربة 1 (الاسم قيد التأكيد)',price:0,emoji:'🍲',desc:'Yellow soup with lemon and crispy bread',addons:[],avail:true},
+  {id:102,img:'images/af315e85298fa62563de20b64aaa4bd0.jpg',cat:'soup',en:'Soup 2 (name to confirm)',ar:'شوربة 2 (الاسم قيد التأكيد)',price:0,emoji:'🍲',desc:'Red soup with vermicelli and lemon',addons:[],avail:true},
+  {id:103,img:'images/5e6f62b6d726d5a75d8fb33266d1a74a.jpg',cat:'salad',en:'Quinoa Salad',ar:'سلطة الكينوا',price:40,emoji:'🥗',desc:'Special quinoa salad with arugula and beetroot',kcal:376,addons:[],avail:true},
+  {id:104,img:'images/6d774577612bbcee73568e0adbf380d3.jpg',cat:'salad',en:'Goat Cheese Salad',ar:'سلطة جبن الماعز',price:34,emoji:'🥗',desc:'Mixed lettuce, goat cheese, figs, mango',kcal:208,addons:[],avail:true},
+  {id:105,img:'images/e258445fbd7b59b2a56bea0ef33be0ba.jpg',cat:'salad',en:'Quinoa Tabbouleh Salad',ar:'تبولة الكينوا',price:35,emoji:'🥗',desc:'Quinoa tabbouleh',kcal:448,addons:[],avail:true},
+  {id:106,img:'images/e2c633a0edd9f447d998af1fa3facd56.jpg',cat:'salad',en:'Crispy Caesar Salad',ar:'سيزر مقرمش',price:47,emoji:'🥗',desc:'Crispy caesar',kcal:516,addons:[],avail:true},
+  {id:107,img:'images/3f8ef7700bd183bffd64429017aa7944.jpg',cat:'salad',en:'Caesar Salad',ar:'سلطة سيزر',price:40,emoji:'🥗',desc:'American lettuce, chicken',kcal:281,addons:[],avail:true},
   {id:108,cat:'salad',en:'Doritos Salad',ar:'سلطة دوريتوس',price:38,emoji:'🥗',desc:'American lettuce, red bell pepper, Doritos',kcal:285,addons:[],avail:true},
   {id:1,cat:'grill',en:'Classic Beef Burger',ar:'برغر لحم كلاسيك',price:32,emoji:'🍔',desc:'Beef patty, cheddar, pickles',addons:[['Extra cheese',5],['Bacon',6]],avail:true},
   {id:2,cat:'pizza',en:'Margherita Pizza',ar:'بيتزا مارغريتا',price:38,emoji:'🍕',desc:'Tomato, mozzarella, basil',addons:[['Extra cheese',5]],avail:true},
@@ -263,25 +263,25 @@ const DEF={restaurant:{name:'Al Noor Kitchen',nameAr:'مطعم النور',plan:
   {id:5,cat:'verdan',en:'Kabsa Chicken',ar:'كبسة دجاج',price:45,emoji:'🍛',desc:'Saffron rice, spiced chicken',addons:[['Extra salad',4]],avail:true},
   {id:6,cat:'grill',en:'Grilled Chicken Sandwich',ar:'ساندويتش دجاج مشوي',price:24,emoji:'🥪',desc:'Grilled chicken, lettuce, mayo',addons:[],avail:true},
   {id:7,cat:'coldapp',en:'Hummus',ar:'حمص',price:14,emoji:'🥣',desc:'Served with warm bread',addons:[],avail:true},
-  {id:8,img:'/_blob/5d28e329706583e785e818f69daa38bc',cat:'salad',en:'Fattoush',ar:'فتوش',price:16,emoji:'🥗',desc:'Fresh vegetables, sumac dressing',addons:[],avail:true},
+  {id:8,img:'images/5d28e329706583e785e818f69daa38bc.jpg',cat:'salad',en:'Fattoush',ar:'فتوش',price:16,emoji:'🥗',desc:'Fresh vegetables, sumac dressing',addons:[],avail:true},
   {id:9,cat:'des',en:'Kunafa',ar:'كنافة',price:22,emoji:'🍮',desc:'Cheese kunafa with syrup',addons:[['Ice cream',7]],avail:true},
   {id:10,cat:'coldbev',en:'Fresh Mint Lemonade',ar:'ليمون بالنعناع',price:12,emoji:'🍋',desc:'Chilled, served with ice',addons:[],avail:true},
   {id:11,cat:'best',en:'Family Combo (4 people)',ar:'عرض العائلة',price:89,emoji:'🎉',desc:'Mixed grill, rice, drinks',addons:[],avail:true},
-  {id:201,img:'/_blob/0664e0a56348b25a5308293551c89e5e',cat:'coldapp',en:'Cold Appetizer Example 1',ar:'مقبلات باردة مثال 1',price:22,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:202,img:'/_blob/39b23313946f020934afdd8862d02314',cat:'coldapp',en:'Cold Appetizer Example 2',ar:'مقبلات باردة مثال 2',price:28,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:203,img:'/_blob/7ea300d38cbd9622028051c9563a52f0',cat:'coldapp',en:'Cold Appetizer Example 3',ar:'مقبلات باردة مثال 3',price:19,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:204,img:'/_blob/4b83597d070f1d2e5070fd029d2ef878',cat:'coldapp',en:'Cold Appetizer Example 4',ar:'مقبلات باردة مثال 4',price:35,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:207,img:'/_blob/0195187d260074342820fad556fda434',cat:'fattah',en:'Fattah Example 3',ar:'فتة مثال 3',price:24,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:208,img:'/_blob/d5c9b4539d41b6b1864dd5cbaa7dd80f',cat:'hotapp',en:'Hot Appetizer Example 1',ar:'مقبلات ساخنة مثال 1',price:29,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:209,img:'/_blob/d0133c559429ce2f7c0b6fd941fd48de',cat:'hotapp',en:'Hot Appetizer Example 2',ar:'مقبلات ساخنة مثال 2',price:41,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:210,img:'/_blob/03031d135259d9724bd1069aab48adab',cat:'manak',en:'Manageesh Example 1',ar:'مناقيش مثال 1',price:22,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:211,img:'/_blob/2a9b7853cc29da01e2eca7a8b63ac7ad',cat:'manak',en:'Manageesh Example 2',ar:'مناقيش مثال 2',price:31,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:212,img:'/_blob/ff4d1ace19a7176ad6b7fc0f0ed4c1c6',cat:'best',en:'Bestseller Example 1',ar:'الأكثر مبيعاً مثال 1',price:42,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:213,img:'/_blob/fefd193b50246ef208bc8da4325ca7f0',cat:'best',en:'Bestseller Example 2',ar:'الأكثر مبيعاً مثال 2',price:55,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:214,img:'/_blob/0aa193ea3d4ee627ddae5816870c09b5',cat:'best',en:'Bestseller Example 3',ar:'الأكثر مبيعاً مثال 3',price:36,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:215,img:'/_blob/fe9f2c6ff6fcd16ac5cdb6b0a16c194a',cat:'best',en:'Bestseller Example 4',ar:'الأكثر مبيعاً مثال 4',price:48,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:205,img:'/_blob/78018318f752dc492998530f7fcc44c7',cat:'fattah',en:'Fattah Example 1',ar:'فتة مثال 1',price:26,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
-  {id:206,img:'/_blob/0195187d260074342820fad556fda434',cat:'fattah',en:'Fattah Example 2',ar:'فتة مثال 2',price:31,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false}],
+  {id:201,img:'images/0664e0a56348b25a5308293551c89e5e.jpg',cat:'coldapp',en:'Cold Appetizer Example 1',ar:'مقبلات باردة مثال 1',price:22,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:202,img:'images/39b23313946f020934afdd8862d02314.jpg',cat:'coldapp',en:'Cold Appetizer Example 2',ar:'مقبلات باردة مثال 2',price:28,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:203,img:'images/7ea300d38cbd9622028051c9563a52f0.jpg',cat:'coldapp',en:'Cold Appetizer Example 3',ar:'مقبلات باردة مثال 3',price:19,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:204,img:'images/4b83597d070f1d2e5070fd029d2ef878.jpg',cat:'coldapp',en:'Cold Appetizer Example 4',ar:'مقبلات باردة مثال 4',price:35,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:207,img:'images/0195187d260074342820fad556fda434.jpg',cat:'fattah',en:'Fattah Example 3',ar:'فتة مثال 3',price:24,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:208,img:'images/d5c9b4539d41b6b1864dd5cbaa7dd80f.jpg',cat:'hotapp',en:'Hot Appetizer Example 1',ar:'مقبلات ساخنة مثال 1',price:29,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:209,img:'images/d0133c559429ce2f7c0b6fd941fd48de.jpg',cat:'hotapp',en:'Hot Appetizer Example 2',ar:'مقبلات ساخنة مثال 2',price:41,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:210,img:'images/03031d135259d9724bd1069aab48adab.jpg',cat:'manak',en:'Manageesh Example 1',ar:'مناقيش مثال 1',price:22,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:211,img:'images/2a9b7853cc29da01e2eca7a8b63ac7ad.jpg',cat:'manak',en:'Manageesh Example 2',ar:'مناقيش مثال 2',price:31,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:212,img:'images/ff4d1ace19a7176ad6b7fc0f0ed4c1c6.jpg',cat:'best',en:'Bestseller Example 1',ar:'الأكثر مبيعاً مثال 1',price:42,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:213,img:'images/fefd193b50246ef208bc8da4325ca7f0.jpg',cat:'best',en:'Bestseller Example 2',ar:'الأكثر مبيعاً مثال 2',price:55,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:214,img:'images/0aa193ea3d4ee627ddae5816870c09b5.jpg',cat:'best',en:'Bestseller Example 3',ar:'الأكثر مبيعاً مثال 3',price:36,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:215,img:'images/fe9f2c6ff6fcd16ac5cdb6b0a16c194a.jpg',cat:'best',en:'Bestseller Example 4',ar:'الأكثر مبيعاً مثال 4',price:48,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:205,img:'images/78018318f752dc492998530f7fcc44c7.jpg',cat:'fattah',en:'Fattah Example 1',ar:'فتة مثال 1',price:26,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false},
+  {id:206,img:'images/0195187d260074342820fad556fda434.jpg',cat:'fattah',en:'Fattah Example 2',ar:'فتة مثال 2',price:31,emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false}],
  calls:[],orders:[]};
 
 let db, lang=localStorage.getItem('tc_lang')||'en', view=(location.hash||'#menu').slice(1), cat='all', cart=[];
@@ -305,7 +305,7 @@ const loginBox=(role,hint,title)=>`<div class="card" style="max-width:380px"><h2
 
 const SKIP=[201,202,203,204,205,206,207,208,209,210,211,212,213,214,215];
 DEF.items=DEF.items.filter(x=>!SKIP.includes(x.id));
-DEF.items.push({id:216,img:'/_blob/44b74429f678a8c52d3e1ebad51d405e',cat:'moroccan',en:'Moroccan Couscous With Beef',ar:'Moroccan Couscous With Beef',price:'',emoji:'🍽️',desc:'Coarse couscous with veal and mixed vegetables served with special caramelized onions',kcal:986,addons:[],avail:true,hidden:false});
+DEF.items.push({id:216,img:'images/44b74429f678a8c52d3e1ebad51d405e.jpg',cat:'moroccan',en:'Moroccan Couscous With Beef',ar:'Moroccan Couscous With Beef',price:'',emoji:'🍽️',desc:'Coarse couscous with veal and mixed vegetables served with special caramelized onions',kcal:986,addons:[],avail:true,hidden:false});
 function migrate(d){if(d.mig9)return;d.items=d.items.filter(x=>!SKIP.includes(x.id));DEF.items.filter(x=>x.id>=201).forEach(x=>{const y=d.items.find(z=>z.id==x.id);if(!y){d.items.push(JSON.parse(JSON.stringify(x)))}else if(!y.en||y.price===0||y.price===''){y.en=x.en;y.ar=x.ar;y.price=x.price;y.cat=x.cat;if(x.img)y.img=x.img}});d.mig9=true}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d){migrate(d);delete d.employees;localStorage.setItem(KEY,JSON.stringify(d));return d}}catch(e){}const d=JSON.parse(JSON.stringify(DEF));localStorage.setItem(KEY,JSON.stringify(d));return d}
 function save(render=true){localStorage.setItem(KEY,JSON.stringify(db));if(render)draw()}
