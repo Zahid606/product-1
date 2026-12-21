@@ -231,7 +231,7 @@ html[data-theme=dark] #v-menu .gcard{box-shadow:0 2px 18px #0006}
 
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const KEY='tablecall_v2', PKEY='tablecall_prefs';
+const KEY='tablecall_v3_cache', LEGACY_KEY='tablecall_v2', PKEY='tablecall_prefs';
 const PRICE={Monthly:299,Quarterly:799,Yearly:2999};
 const PLAN_AR={Monthly:'شهري',Quarterly:'ربع سنوي',Yearly:'سنوي'};
 const ROLE_AR={Waiter:'نادل',Supervisor:'مشرف',Cashier:'كاشير'};
@@ -307,8 +307,123 @@ const SKIP=[201,202,203,204,205,206,207,208,209,210,211,212,213,214,215];
 DEF.items=DEF.items.filter(x=>!SKIP.includes(x.id));
 DEF.items.push({id:216,img:'images/44b74429f678a8c52d3e1ebad51d405e.jpg',cat:'moroccan',en:'Moroccan Couscous With Beef',ar:'Moroccan Couscous With Beef',price:'',emoji:'🍽️',desc:'Coarse couscous with veal and mixed vegetables served with special caramelized onions',kcal:986,addons:[],avail:true,hidden:false});
 function migrate(d){if(d.mig9)return;d.items=d.items.filter(x=>!SKIP.includes(x.id));DEF.items.filter(x=>x.id>=201).forEach(x=>{const y=d.items.find(z=>z.id==x.id);if(!y){d.items.push(JSON.parse(JSON.stringify(x)))}else if(!y.en||y.price===0||y.price===''){y.en=x.en;y.ar=x.ar;y.price=x.price;y.cat=x.cat;if(x.img)y.img=x.img}});d.mig9=true}
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d){migrate(d);delete d.employees;localStorage.setItem(KEY,JSON.stringify(d));return d}}catch(e){}const d=JSON.parse(JSON.stringify(DEF));localStorage.setItem(KEY,JSON.stringify(d));return d}
-function save(render=true){localStorage.setItem(KEY,JSON.stringify(db));if(render)draw()}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.items))return d}catch(e){}return JSON.parse(JSON.stringify(DEF))}
+/* ---------- Shared menu: the server is the source of truth ---------- */
+let SRV={version:0}, BASE=null, DIRTY=false, PUSHING=false, TOKEN='', REDRAW_PENDING=false, pushTimer=null;
+const clone=o=>JSON.parse(JSON.stringify(o));
+const clearToken=()=>{TOKEN=''};
+function canonJS(v){if(Array.isArray(v))return'['+v.map(canonJS).join(',')+']';if(v&&typeof v==='object')return'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonJS(v[k])).join(',')+'}';return JSON.stringify(v===undefined?null:v)}
+const isObjArr=a=>Array.isArray(a)&&a.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&'id' in x);
+const unionById=(a,b)=>{const m=new Map();(a||[]).forEach(x=>m.set(String(x.id),x));(b||[]).forEach(x=>{if(!m.has(String(x.id)))m.set(String(x.id),x)});return[...m.values()]};
+function mergeArr(base,local,server){
+  const bm=new Map(base.map(x=>[String(x.id),x])),lm=new Map(local.map(x=>[String(x.id),x])),out=[],seen=new Set();
+  for(const s of server){const id=String(s.id);seen.add(id);const b=bm.get(id),l=lm.get(id);
+    if(!l){if(b&&canonJS(b)===canonJS(s))continue;out.push(s);continue}
+    out.push(!b||canonJS(b)!==canonJS(l)?l:s);
+  }
+  for(const l of local){const id=String(l.id);if(!seen.has(id)&&!bm.has(id))out.push(l)}
+  return out;
+}
+// Three-way merge: a key changed only on this device keeps the local value, a key changed only on the server keeps the server value,
+// and lists of records (items, calls, orders...) are merged record by record.
+function mergeState(base,local,server){
+  const out={};
+  for(const k of new Set([...Object.keys(local),...Object.keys(server)])){
+    const bv=base?base[k]:undefined,lv=local[k],sv=server[k];
+    if(canonJS(lv)===canonJS(bv))out[k]=sv;
+    else if(canonJS(sv)===canonJS(bv))out[k]=lv;
+    else if(isObjArr(lv)&&isObjArr(sv))out[k]=mergeArr(Array.isArray(bv)?bv:[],lv,sv);
+    else out[k]=lv;
+  }
+  return out;
+}
+const authHeaders=(h={})=>{if(TOKEN)h.Authorization='Bearer '+TOKEN;return h};
+const busyUI=()=>{const s=$('#sheet');if(s&&!s.classList.contains('hide'))return true;const a=document.activeElement;return!!a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT')};
+function cacheLocal(){try{localStorage.setItem(KEY,JSON.stringify(db));localStorage.setItem('tc_dirty',DIRTY?'1':'0')}catch(e){}}
+function save(render=true){DIRTY=true;cacheLocal();schedulePush();if(render)draw()}
+function schedulePush(){clearTimeout(pushTimer);pushTimer=setTimeout(pushState,150)}
+async function pushState(){
+  if(PUSHING||!DIRTY)return;
+  PUSHING=true;
+  try{
+    for(let attempt=0;attempt<5;attempt++){
+      const sentObj=clone(db),sent=canonJS(sentObj);
+      const r=await fetch('/api/state',{method:'PUT',headers:authHeaders({'Content-Type':'application/json'}),body:JSON.stringify({base:SRV.version,data:sentObj}),cache:'no-store'});
+      if(r.status===200){
+        const j=await r.json();SRV.version=j.version;BASE=sentObj;
+        if(canonJS(db)===sent){DIRTY=false;cacheLocal();return}
+        continue;
+      }
+      if(r.status===409){
+        const j=await r.json();db=mergeState(BASE,db,j.data);SRV.version=j.version;BASE=clone(j.data);cacheLocal();REDRAW_PENDING=true;continue;
+      }
+      if(r.status===401){
+        clearToken();ownerIn=false;adminIn=false;REDRAW_PENDING=true;
+        toast(T('Please sign in again to save menu changes','سجل الدخول مرة أخرى لحفظ تغييرات القائمة'),'var(--red)');
+        return;
+      }
+      throw new Error('save failed '+r.status);
+    }
+  }catch(e){setTimeout(pushState,5000)}
+  finally{PUSHING=false;if(REDRAW_PENDING&&!busyUI()){REDRAW_PENDING=false;draw()}}
+}
+async function pullState(){
+  if(PUSHING)return;
+  try{
+    const r=await fetch('/api/state?since='+SRV.version,{cache:'no-store'});
+    if(r.status===304||!r.ok)return;
+    const j=await r.json();
+    if(j.version===SRV.version&&!DIRTY)return;
+    db=DIRTY?mergeState(BASE,db,j.data):j.data;
+    SRV.version=j.version;BASE=clone(j.data);cacheLocal();
+    if(DIRTY)schedulePush();
+    if(busyUI())REDRAW_PENDING=true;else draw();
+  }catch(e){/* offline: keep showing the last copy */}
+}
+async function uploadImage(blob){
+  const small=await shrinkBlob(blob);
+  const r=await fetch('/api/images',{method:'POST',headers:authHeaders({'Content-Type':small.type}),body:small});
+  if(!r.ok)throw new Error('upload '+r.status);
+  return(await r.json()).url;
+}
+async function shrinkBlob(file,max=1200){
+  try{
+    const bmp=await createImageBitmap(file);
+    const s=Math.min(1,max/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    const out=await new Promise(res=>c.toBlob(res,'image/jpeg',0.85));
+    if(out)return out;
+  }catch(e){}
+  return file;
+}
+// Owner devices that still hold the original browser-only menu upload it once, after the owner signs in.
+async function migrateLegacy(){
+  if(!ownerIn||!TOKEN||db.migrated)return;
+  let legacy=null;try{legacy=JSON.parse(localStorage.getItem(LEGACY_KEY))}catch(e){}
+  if(!legacy||!Array.isArray(legacy.items))return;
+  migrate(legacy);delete legacy.employees;
+  let failed=0;
+  for(const i of legacy.items){
+    if(typeof i.img!=='string')continue;
+    try{
+      if(i.img.startsWith('idb:')){const b=await idbGet(i.img.slice(4));if(b)i.img=await uploadImage(b)}
+      else if(i.img.startsWith('data:')){const b=await(await fetch(i.img)).blob();i.img=await uploadImage(b)}
+    }catch(e){failed++}
+  }
+  db={...legacy,calls:unionById(db.calls,legacy.calls),orders:unionById(db.orders,legacy.orders),migrated:true};
+  save(true);
+  if(failed)toast(T(failed+' photo(s) could not be moved. Upload them again from the item editor.',failed+' صورة لم تنتقل. ارفعها من محرر الصنف'),'var(--red)');
+}
+function startSync(){
+  DIRTY=localStorage.getItem('tc_dirty')==='1'&&!!localStorage.getItem(KEY);
+  if(DIRTY)schedulePush();
+  pullState();
+  setInterval(()=>{if(!document.hidden)pullState()},4000);
+  setInterval(()=>{if(REDRAW_PENDING&&!busyUI()){REDRAW_PENDING=false;draw()}},700);
+  addEventListener('focus',pullState);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullState()});
+}
 function toast(m,c){const t=$('#toast');t.textContent=m;t.style.background=c||'var(--navy)';t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3000)}
 
 let AC;
@@ -425,20 +540,10 @@ const imgSrc=i=>{const s=i&&i.img;if(!s)return'';return s.startsWith('idb:')?(IM
 const imgPreviewHTML=src=>src?`<img class='mthumb' style='width:96px;height:96px' src='${src}' alt=''>`:`<div class='mthumb ph' style='width:96px;height:96px'>🍽️</div>`;
 function dropImage(s){if(!s||!s.startsWith('idb:'))return;const u=IMG_URL[s];if(u)URL.revokeObjectURL(u);delete IMG_URL[s];idbDel(s.slice(4)).catch(()=>{})}
 async function storeImage(file){
-  const k=newImgKey();
-  try{await idbPut(k,file);IMG_URL['idb:'+k]=URL.createObjectURL(file);return 'idb:'+k}
-  catch(e){if(file.size>2500000){toast(T('This browser cannot keep large photos. Use a smaller photo.','هذا المتصفح لا يحفظ الصور الكبيرة. استخدم صورة أصغر'),'var(--red)');return null}return fileToDataURL(file)}
+  try{return await uploadImage(file)}
+  catch(e){toast(T('Photo upload failed. Check your connection and try again.','فشل رفع الصورة. تحقق من الاتصال وحاول مرة أخرى'),'var(--red)');return null}
 }
-async function hydrateImgs(redraw){
-  let changed=false;
-  for(const i of db.items){
-    if(typeof i.img!=='string')continue;
-    if(i.img.startsWith('data:')){try{const k=newImgKey();const b=await (await fetch(i.img)).blob();await idbPut(k,b);i.img='idb:'+k;changed=true}catch(e){}}
-    if(i.img.startsWith('idb:')&&!IMG_URL[i.img]){try{const b=await idbGet(i.img.slice(4));if(b)IMG_URL[i.img]=URL.createObjectURL(b)}catch(e){}}
-  }
-  if(changed)save(false);
-  if(redraw)draw();
-}
+async function hydrateImgs(redraw){if(redraw)draw()}
 function mgrRowHTML(i){
   const ok=i.avail&&!i.hidden;
   const st=ok?`<span class='pill' style='background:#2f9e6b33;color:#2f9e6b'>${T('Available','متوفر')}</span>`:`<span class='pill'>${i.hidden?T('Hidden','مخفي'):T('Unavailable','غير متوفر')}</span>`;
@@ -628,7 +733,7 @@ function drawAdmin(){
   <div class="card"><h2>${T(r.name,r.nameAr)}</h2><p>${T('Status','الحالة')}: <span class="pill">${st}</span></p>
   <div class="grid"><label>${T('Plan','الخطة')}<select id="a_plan">${Object.keys(PRICE).map(p=>`<option value="${p}" ${p===r.plan?'selected':''}>${T(p,PLAN_AR[p])}</option>`).join('')}</select></label><label>${T('Expires','تنتهي في')}<input type="date" id="a_exp" value="${r.expires}"></label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="a_act" ${r.active?'checked':''} style="width:auto"> ${T('Restaurant active','المطعم نشط')}</label></div><br>
   <button class="btn" data-act="rSave">${T('Save subscription','حفظ الاشتراك')}</button> <button class="ghost" data-act="rDemo">${T('Set expired (test lock)','تعيين كمنتهي (اختبار القفل)')}</button></div>
-  <div class="card"><p style="color:var(--mut);font-size:14px">${T('Demo limits: one restaurant, browser-only storage. Multiple restaurants, owner account creation, and password reset need the real backend.','حدود النسخة التجريبية: مطعم واحد، وتخزين داخل المتصفح فقط. تعدد المطاعم وإنشاء حسابات المالكين وإعادة تعيين كلمات المرور تحتاج الخادم الكامل.')}</p></div>`;
+  `;
 }
 
 const act={
@@ -682,9 +787,17 @@ const act={
   closeSheet(){$('#sheet').classList.add('hide')},
   pickTable(d){sessionStorage.setItem('tc_table',d.t);$('#sheet').classList.add('hide');draw()},
   callType(d){const t=+$('#table').value;if(openCall(t))return toast(UI[lang].active,'var(--red)');db.calls.push({id:uid(),table:t,type:d.type,created:Date.now()});$('#sheet').classList.add('hide');save();toast(UI[lang].reqSent)},
-  login(d){const u=$('#lu').value.trim(),p=$('#lp').value;const bad=()=>toast(T('Invalid login','بيانات الدخول غير صحيحة'),'var(--red)');
-    if(u===d.role&&p===(d.role==='owner'?'owner123':'admin123')){if(d.role==='owner')ownerIn=true;else adminIn=true;draw()}else bad()},
-  ologout(){ownerIn=false;draw()},alogout(){adminIn=false;draw()},
+  async login(d){const u=$('#lu').value.trim(),p=$('#lp').value;const bad=()=>toast(T('Invalid login','بيانات الدخول غير صحيحة'),'var(--red)');
+    if(u!==d.role)return bad();
+    let r;try{r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:d.role,password:p}),cache:'no-store'})}catch(e){return toast(T('Cannot reach the server. Try again.','تعذر الوصول إلى الخادم. حاول مرة أخرى'),'var(--red)')}
+    if(!r.ok)return bad();
+    const j=await r.json();TOKEN=j.token;
+    if(d.role==='owner')ownerIn=true;else adminIn=true;
+    draw();
+    await pullState();
+    if(d.role==='owner')await migrateLegacy();
+  },
+  ologout(){ownerIn=false;if(!adminIn)clearToken();draw()},alogout(){adminIn=false;if(!ownerIn)clearToken();draw()},
   served(d){const o=db.orders.find(x=>x.id===d.id);if(o){o.status='Served';save()}},
   limits(){Object.keys(db.limits).forEach(k=>db.limits[k]=+$('#lim_'+k).value);save();toast(T('Limits saved','تم حفظ الحدود'))},
   empAdd(){const n=$('#en_name').value.trim(),u=$('#en_user').value.trim(),p=$('#en_pass').value;if(!n||!u||!p)return toast(T('Fill name, username and password','أدخل الاسم واسم المستخدم وكلمة المرور'));db.employees.push({id:'E'+uid(),name:n,user:u,pass:p,role:$('#en_role').value,active:true});save();toast(T('Employee added','تمت إضافة الموظف'))},
@@ -710,7 +823,6 @@ document.addEventListener('change',async e=>{const t=e.target;
 });
 $('#q').addEventListener('input',drawMenu);
 document.addEventListener('input',e=>{if(e.target.id==='mgrQ'){mgrQ=e.target.value;$('#mgrList').innerHTML=mgrListHTML()}});
-addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){db=JSON.parse(e.newValue);hydrateImgs(true)}});
 
 document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k==='cats')catOpen=e.target.open;if(k==='tpl')tplOpen=e.target.open},true);
 const SUN=`<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41'/></svg>`;
@@ -719,7 +831,7 @@ const themeBtn=()=>`<button class='iconbtn' data-act='theme' aria-label='${T('Th
 (function applyTheme(){const s=localStorage.getItem('tc_theme');const t=s||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t})();
 db=load();
 draw();
-hydrateImgs(true);
+startSync();
 const _tp=new URLSearchParams(location.search).get('table');if(_tp&&db.tables.includes(+_tp))sessionStorage.setItem('tc_table',_tp);
 
 
