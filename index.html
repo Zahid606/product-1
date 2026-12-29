@@ -278,7 +278,7 @@ const T=(en,ar)=>lang==='ar'?ar:en;
 const DEF={restaurant:{name:'Al Noor Kitchen',nameAr:'مطعم النور',plan:'Monthly',expires:'2027-06-30',active:true},
  limits:{waiter:60,water:90,bill:120,assist:45,other:60},
  repeatSec:20,
- minOrder:50,
+ 
  tables:[5,8,12,24],
  categories:[['best','Bestsellers','الأكثر مبيعاً'],['soup','Soup','شوربات'],['salad','Salads','سلطات'],['coldapp','Cold Appetizers','مقبلات باردة'],['fattah','Fattah','فتة'],['hotapp','Hot Appetizers','مقبلات ساخنة'],['manak','Manageesh','مناقيش'],['pizza','Pizza','بيتزا'],['pasta','Pasta','باستا'],['moroccan','Moroccan','مغربي'],['verdan','Verdan Special Plates','أطباق فردان الخاصة'],['grill','Grilled','مشويات'],['des','Desserts','حلويات'],['coldbev','Cold Beverages','مشروبات باردة'],['coffee','Coffee','قهوة'],['hotcoffee','Hot Coffee','قهوة ساخنة'],['corn','Corn Soup','شوربة ذرة']].map(([id,en,ar])=>({id,en,ar})),
  items:[
@@ -567,7 +567,7 @@ function drawMenuOld(){
 let mode=localStorage.getItem('tc_mode')||'list', cartOpen=false;
 const GRID_ICON=`<svg viewBox='0 0 24 24'><rect x='3' y='3' width='7' height='7' rx='1.5'/><rect x='14' y='3' width='7' height='7' rx='1.5'/><rect x='3' y='14' width='7' height='7' rx='1.5'/><rect x='14' y='14' width='7' height='7' rx='1.5'/></svg>`;
 const LIST_ICON=`<svg viewBox='0 0 24 24'><rect x='3' y='4' width='18' height='3' rx='1.5'/><rect x='3' y='10.5' width='18' height='3' rx='1.5'/><rect x='3' y='17' width='18' height='3' rx='1.5'/></svg>`;
-const MIN=()=>db.minOrder||50;
+const MIN=()=>0;
 const cartTotal=()=>cart.reduce((s,l)=>s+l.unit*l.qty,0);
 function itemHTML(i){
   const name=nameOf(i), desc=descOf(i);
@@ -581,10 +581,10 @@ function itemHTML(i){
 function drawCartBar(){
   const bar=$('#cartBar');
   bar.classList.toggle('hide',view!=='menu'||locked());
-  const total=cartTotal(),min=MIN(),remain=Math.max(0,min-total),pct=Math.min(100,Math.round(total/min*100));
+  const total=cartTotal(),remain=0;
   const lines=cart.map((l,k)=>`<div class='cline'><span class='cn'>${T(l.name,l.nameAr||l.name)}</span><span class='cq'><button data-act='qty' data-k='${k}' data-d='-1'>−</button>${l.qty}<button data-act='qty' data-k='${k}' data-d='1'>+</button></span><b>${l.unit*l.qty} ${T('SAR','ريال')}</b></div>`).join('');
-  const msg=remain>0?T(`Add ${remain} SAR more to place your order`,`أضف ${remain} ريال للوصول إلى الحد الأدنى للطلب`):T('Minimum reached: you can place your order','تم بلوغ الحد الأدنى: يمكنك إرسال طلبك');
-  bar.innerHTML=`<div class='cbar'>${cartOpen?`<div class='cpanel'>${lines||`<p style='color:var(--mut)'>${UI[lang].cartEmpty}</p>`}</div>`:''}<button class='cbtn' data-act='cartToggle'><div class='cmsg'>${msg}</div><div class='cprog'><span style='width:${pct}%'></span></div></button>${cart.length?`<div class='crow'><b>${total} ${T('SAR','ريال')}</b><button class='ybtn' data-act='place'${remain>0?' disabled':''}>${UI[lang].place}</button></div>`:''}</div>`;
+  const msg=T('Review your order','راجع طلبك');
+  bar.innerHTML=`<div class='cbar'>${cartOpen?`<div class='cpanel'>${lines||`<p style='color:var(--mut)'>${UI[lang].cartEmpty}</p>`}</div>`:''}<button class='cbtn' data-act='cartToggle'><div class='cmsg'>${msg}</div></button>${cart.length?`<div class='crow'><b>${total} ${T('SAR','ريال')}</b><button class='ybtn' data-act='place'${remain>0?' disabled':''}>${UI[lang].place}</button></div>`:''}</div>`;
 }
 function drawMenu(){
   $('#lockM').innerHTML=locked()?lockHTML():'';
@@ -880,7 +880,7 @@ const act={
   focusSearch(){$('#q').focus()},
   add(d){const i=db.items.find(x=>x.id==d.id);if((i.groups||[]).length)return openOptions(i);const ad=i.addons.map((a,k)=>$('#ad_'+i.id+'_'+k)?.checked?k:-1).filter(k=>k>=0);const names=ad.map(k=>i.addons[k][0]);const unit=i.price+ad.reduce((s,k)=>s+i.addons[k][1],0);const key=i.id+':'+ad.join(',');const ex=cart.find(l=>l.key===key);if(ex)ex.qty++;else cart.push({key,name:i.en+(names.length?' + '+names.join(', '):''),nameAr:(i.ar||i.en)+(names.length?' + '+ad.map(k=>ADD_AR[i.addons[k][0]]||i.addons[k][0]).join('، '):''),unit,qty:1});drawMenu();toast(UI[lang].added)},
   qty(d){const l=cart[+d.k];l.qty+=+d.d;if(l.qty<=0)cart.splice(+d.k,1);drawMenu()},
-  place(){if(!cart.length)return toast(UI[lang].cartEmpty);if(cartTotal()<MIN())return toast(T('Minimum order is ','الحد الأدنى للطلب ')+MIN()+' '+T('SAR','ريال'));const t=+$('#table').value;db.orders.push({id:uid(),table:t,lines:cart.map(l=>({name:l.name,nameAr:l.nameAr,qty:l.qty})),total:cart.reduce((s,l)=>s+l.unit*l.qty,0),created:Date.now(),status:'New'});cart=[];save();toast(UI[lang].sentK)},
+  place(){if(!cart.length)return toast(UI[lang].cartEmpty);const t=+$('#table').value;db.orders.push({id:uid(),table:t,lines:cart.map(l=>({name:l.name,nameAr:l.nameAr,qty:l.qty})),total:cart.reduce((s,l)=>s+l.unit*l.qty,0),created:Date.now(),status:'New'});cart=[];save();toast(UI[lang].sentK)},
   openSheet(){const t=+$('#table').value;if(openCall(t))return toast(UI[lang].active,'var(--red)');$('#sheet').classList.remove('hide');$('#sheet').innerHTML=`<div class="card"><h2>${UI[lang].help}</h2>${Object.keys(LBL).map(k=>`<button class="btn" data-act="callType" data-type="${k}" style="width:100%;margin-bottom:8px;background:var(--acc);color:var(--navy);font-weight:700">${LBL[k][lang]}</button>`).join('')}<button class="ghost" data-act="closeSheet" style="width:100%">${UI[lang].close}</button></div>`},
   closeSheet(){$('#sheet').classList.add('hide')},
   pickTable(d){sessionStorage.setItem('tc_table',d.t);$('#sheet').classList.add('hide');draw()},
