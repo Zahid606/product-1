@@ -235,6 +235,12 @@ html:not([data-theme=dark]) body{padding-bottom:calc(230px + env(safe-area-inset
 .floral-fixed{display:none;position:fixed;left:0;right:0;bottom:calc(96px + env(safe-area-inset-bottom,0px));height:120px;background:url(images/floral-border.jpg) center bottom/auto 120px repeat-x;pointer-events:none;z-index:-1}
 html:not([data-theme=dark]) .floral-fixed{display:block}
 @media (min-width:768px){.floral-fixed{height:170px;background-size:auto 170px;bottom:calc(104px + env(safe-area-inset-bottom,0px))}}
+/* ===== Restaurant logo: theme-matched, no JS, no layout shift ===== */
+.brand-logo{display:flex;justify-content:center;margin:6px 0 16px}
+.brand-logo img{display:none;width:180px;height:auto}
+@media (max-width:480px){.brand-logo img{width:150px}}
+html:not([data-theme=dark]) .brand-logo .logo-light{display:block}
+html[data-theme=dark] .brand-logo .logo-dark{display:block}
 </style>
 </head>
 <body>
@@ -243,6 +249,7 @@ html:not([data-theme=dark]) .floral-fixed{display:block}
 <div id="toast"></div>
 <main>
   <section id="v-menu">
+<div class="brand-logo"><img class="logo-light" src="images/logo-light.png" alt="Restaurant logo" width="720" height="696"><img class="logo-dark" src="images/logo-dark.png" alt="" width="720" height="696"></div>
     <div class="topbar"><button class="iconbtn" data-act="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><div class="tbname" id="mRname"></div><div class="tbacts"><button class='iconbtn' data-act='goLogin' aria-label='Owner login' title='Owner login'><svg viewBox='0 0 24 24' style='fill:currentColor;stroke:none'><circle cx='5' cy='12' r='2'/><circle cx='12' cy='12' r='2'/><circle cx='19' cy='12' r='2'/></svg></button><span id='loginTxt' style='display:none'>Login</span><select id='langSel' aria-label='Language' style='width:auto;padding:6px 8px;border-radius:8px;border:1px solid #8886;background:var(--card);color:var(--txt);font-size:13px'><option value='en'>English</option><option value='ar'>العربية</option></select><button class="iconbtn" data-act="fav" id="favBtn" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/></svg></button><button class="iconbtn" id="themeBtn" data-act="theme" aria-label="Theme"></button></div></div>
     <div id="lockM"></div>
     <div class="card row">
