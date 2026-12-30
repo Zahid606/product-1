@@ -720,17 +720,63 @@ function swapItems(a,b){const ia=db.items.indexOf(a),ib=db.items.indexOf(b);[db.
 function moveItem(id,dir){const i=db.items.find(x=>x.id==id);if(!i)return;const group=db.items.filter(x=>(x.cat||'')===(i.cat||''));const t=group[group.indexOf(i)+dir];if(!t)return;swapItems(i,t);save()}
 function moveCat(id,dir){const k=db.categories.findIndex(c=>c.id===id);const t=k+dir;if(k<0||t<0||t>=db.categories.length)return;[db.categories[k],db.categories[t]]=[db.categories[t],db.categories[k]];save()}
 function fileToDataURL(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)})}
+let FAILED_UPLOADS=[];
+function upPanel(){let p=$('#upPanel');if(!p){p=document.createElement('div');p.id='upPanel';p.style.cssText='position:fixed;left:10px;right:10px;bottom:10px;z-index:50;background:var(--card);color:var(--txt);border:1px solid #29291F;border-radius:14px;padding:12px 14px;max-height:45vh;overflow:auto;font-size:14px;box-shadow:0 6px 20px #0003;max-width:720px;margin:0 auto';document.body.appendChild(p)}return p}
+function upPanelRender(state){
+  const p=upPanel();
+  const f=state.failed||[];
+  const head=state.done?T(`Upload finished: ${state.ok} uploaded, ${f.length} failed`,`اكتمل الرفع: ${state.ok} تم رفعها، ${f.length} فشلت`):T(`Uploading ${state.finished} of ${state.total} (${state.ok} done, ${f.length} failed)`,`جارٍ الرفع ${state.finished} من ${state.total} (${state.ok} تم، ${f.length} فشلت)`);
+  const pct=state.total?Math.round(state.finished/state.total*100):100;
+  p.innerHTML=`<div style='font-weight:700;margin-bottom:6px'>${head}</div>
+    <div style='height:6px;background:#e5e5e5;border-radius:6px;overflow:hidden;margin-bottom:8px'><span style='display:block;height:100%;width:${pct}%;background:var(--yel)'></span></div>
+    ${f.length?`<div style='color:var(--red);margin-bottom:6px'>${T('Failed:','فشلت:')} ${f.map(x=>esc(x.name)).join(', ')}</div>`:''}
+    <div class='row' style='gap:8px'>${state.done&&f.length?`<button class='btn' data-act='retryUploads'>${T('Retry failed','إعادة المحاولة للفاشلة')}</button>`:''}${state.done?`<button class='ghost' data-act='closeUpPanel'>${T('Close','إغلاق')}</button>`:''}</div>`;
+}
 async function addFiles(files){
-  let added=0;
-  for(const f of files){
-    if(!f.type.startsWith('image/'))continue;
-    const s=await storeImage(f);
-    if(!s)break;
-    db.items.push({id:Date.now()+added,cat:'',en:'',ar:'',price:'',emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false,img:s});
-    added++;
+  const list=files.filter(f=>f.type.startsWith('image/'));
+  if(!list.length)return;
+  const RETRIES=3,PARALLEL=3,SAVE_EVERY=10;
+  const state={total:list.length,finished:0,ok:0,failed:[],done:false};
+  upPanelRender(state);
+  let next=0,sinceSave=0;
+  const isRetryable=e=>!/upload 4\d\d/.test(e.message)||e.message==='upload 429';
+  async function one(f){
+    let lastErr=null;
+    for(let attempt=1;attempt<=RETRIES;attempt++){
+      try{
+        const url=await uploadImage(f);
+        db.items.push({id:uid(),cat:'',en:'',ar:'',price:'',emoji:'🍽️',desc:'',addons:[],avail:true,hidden:false,img:url});
+        state.ok++;sinceSave++;
+        if(sinceSave>=SAVE_EVERY){sinceSave=0;save(false)}
+        return true;
+      }catch(e){
+        lastErr=e;
+        if(e.message==='signin'||!isRetryable(e))break;
+        await new Promise(r=>setTimeout(r,700*attempt));
+      }
+    }
+    state.failed.push({name:f.name,file:f,err:lastErr?lastErr.message:'failed'});
+    return false;
   }
-  save();
-  if(added)toast(T(`${added} image(s) added. Fill in title and category.`,`تمت إضافة ${added} صورة. أكمل الاسم والفئة.`));
+  async function worker(){
+    while(next<list.length){
+      const f=list[next++];
+      await one(f);
+      state.finished++;
+      upPanelRender(state);
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(PARALLEL,list.length)},worker));
+  if(sinceSave)save(false);
+  state.done=true;
+  FAILED_UPLOADS=state.failed.map(x=>x.file);
+  upPanelRender(state);
+  draw();
+}
+async function retryUploads(){
+  const files=FAILED_UPLOADS.slice();
+  FAILED_UPLOADS=[];
+  if(files.length)await addFiles(files);
 }
 function menuMgrHTMLOld(){
   const cats=db.categories.map(c=>`<div class='mcat'><span style='flex:1'>${esc(catName(c))}</span><button class='ghost' data-act='mCatUp' data-id='${c.id}'>↑</button><button class='ghost' data-act='mCatDown' data-id='${c.id}'>↓</button></div>`).join('');
@@ -848,6 +894,8 @@ function drawAdmin(){
 const act={
   lang(){lang=lang==='en'?'ar':'en';localStorage.setItem('tc_lang',lang);draw()},
   cat(d){cat=d.id;drawMenu();const on=$('#cats .catb.on');if(on)on.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'})},
+  retryUploads(){retryUploads()},
+  closeUpPanel(){const p=$('#upPanel');if(p)p.remove();FAILED_UPLOADS=[]},
   mAdd(){pendingFile=null;pendingURL=null;$('#sheet').classList.remove('hide');$('#sheet').innerHTML=itemFormHTML({},true)},
   mEdit(d){const i=db.items.find(x=>x.id==d.id);if(!i)return;pendingFile=null;pendingURL=null;$('#sheet').classList.remove('hide');$('#sheet').innerHTML=itemFormHTML(i,false)},
   async fSave(d){const isNew=d.id==='new';const en=$('#f_en').value.trim();if(!en)return toast(T('English name is required','الاسم الإنجليزي مطلوب'),'var(--red)');const cat=$('#f_cat').value;if(!cat)return toast(T('Choose a category first','اختر الفئة أولاً'),'var(--red)');const pv=$('#f_price').value;const data={en,ar:$('#f_ar').value.trim(),cat,price:pv===''?'':+pv,desc:$('#f_desc').value.trim(),descAr:$('#f_descAr').value.trim(),kcal:$('#f_kcal').value===''?undefined:+$('#f_kcal').value,avail:$('#f_avail').value==='1',hidden:$('#f_vis').value==='0',groups:G().filter(g=>$('#f_g_'+g.id)?.checked).map(g=>g.id)};const i0=isNew?null:db.items.find(x=>x.id==d.id);if(!isNew&&!i0)return;let img=isNew?'':(i0.img||'');if(pendingFile){const s=await storeImage(pendingFile);if(!s)return;if(!isNew)dropImage(i0.img);img=s}if(isNew){db.items.push({id:Date.now(),emoji:'🍽️',addons:[],...data,img})}else{Object.assign(i0,data,{img})}pendingFile=null;pendingURL=null;$('#sheet').classList.add('hide');save();toast(T('Saved','تم الحفظ'))},
